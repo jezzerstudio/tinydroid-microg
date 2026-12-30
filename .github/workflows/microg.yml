@@ -26,7 +26,7 @@ jobs:
           key: android-${{ hashFiles('tools/mkimage.py', 'tools/dev/sysroot.py', 'tools/dev/setup.sh', 'tools/dev/fdroid.sh', 'tools/start.used') }}
       - if: steps.android.outputs.cache-hit != 'true'
         run: bash tools/dev/setup.sh -y && bash tools/dev/fdroid.sh
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -40,14 +40,38 @@ jobs:
           curl -fL -o microg.apk https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/com.google.android.gms-252432038.apk
           echo "9538d04e2a9dec0d4bc6bf1fdc6f10fa1d538633b5c2bef828f4225ab3fe2390  microg.apk" | sha256sum -c -
           ls -l microg.apk
-      - name: Open microG, screenshot its settings and try Self-Check
+      - name: Open microG and its Self-Check, screenshot both
         run: |
           mkdir -p microg-result
-          timeout 240 target/quick/tinydroid "$PWD/microg.apk" --sys "$PWD/image" --data /tmp/microg-data --net --log 4 \
-            --script "until MainSettingsActivity 90000; idle 10000; shot $PWD/microg-result/1-settings.png; views; tap 360 320; idle 8000; shot $PWD/microg-result/2-after-tap.png; views; mem" \
-            > microg-result/run.log 2>&1; echo "exit=$?" | tee microg-result/exit.txt
-          tail -n 60 microg-result/run.log
-          ls -l microg-result
+          ADB="$HOME/tinydroid-tools/platform-tools/adb"; [ -x "$ADB" ] || ADB=adb
+          export ANDROID_ADB_SERVER_PORT=15037 HOME=/tmp/adbhome; mkdir -p "$HOME"
+          # A released app may be opened, watched and measured, not touched
+          # (docs/testing.md): no tap/input/views here. Opening the
+          # Self-Check activity is `am start`, the shell command
+          # docs/usage.md shows for adb, and screencap pictures any app.
+          # The background + adb pattern follows tests/adb.sh upstream.
+          # A tall screen shows more Self-Check rows in one picture.
+          target/quick/tinydroid "$PWD/microg.apk" --sys "$PWD/image" --data /tmp/microg-data --net --adb 6200 --size 720x2400 --log 4 \
+            --script "wait 600000" > microg-result/run.log 2>&1 &
+          TD=$!
+          trap 'kill $TD 2>/dev/null || true' EXIT
+          "$ADB" start-server >/dev/null 2>&1 || true
+          for i in $(seq 100); do (exec 3<>/dev/tcp/127.0.0.1/6200) 2>/dev/null && break; sleep 0.2; done
+          sleep 3
+          "$ADB" connect localhost:6200 | tee microg-result/adb.log
+          A() { timeout 40 "$ADB" -s localhost:6200 "$@"; }
+          for i in $(seq 60); do [ "$(A shell pidof com.google.android.gms 2>/dev/null)" = 4321 ] && break; sleep 0.5; done
+          sleep 10
+          A exec-out screencap -p > microg-result/1-settings.png
+          A shell am start -W -n 'com.google.android.gms/org.microg.gms.ui.SelfCheckFragment$AsActivity' | tee -a microg-result/adb.log
+          sleep 15
+          A shell dumpsys window | grep -i mCurrentFocus | tee -a microg-result/adb.log || true
+          A exec-out screencap -p > microg-result/2-selfcheck.png
+          sleep 5
+          A exec-out screencap -p > microg-result/3-selfcheck-later.png
+          A logcat -d > microg-result/logcat.txt || true
+          kill $TD 2>/dev/null || true
+          ls -l microg-result; tail -n 60 microg-result/run.log; cat microg-result/adb.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
