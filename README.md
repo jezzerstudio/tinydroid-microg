@@ -1,3 +1,14 @@
+> [!NOTE]
+> **This is an unofficial fork of [zhinea/tinydroid](https://github.com/zhinea/tinydroid) that allows [microG](https://microg.org)**
+> (the open-source replacement for Google Play services, package `com.google.android.gms`) to be installed and seen by
+> other apps, with the signature spoofing microG needs. It is not affiliated with or endorsed by the Tinydroid authors,
+> microG, or Google. No Google Play services, Play Store, or other Google code is included; microG is installed by you,
+> from its own releases. **Play Integrity still does not pass** — nothing here answers it, and apps that require a
+> certified device or Play protection still refuse to run. Tinydroid runs one app at a time with nothing in the
+> background, so microG services that must stay alive (push notifications) have nowhere to live; see [MICROG.md](MICROG.md)
+> for what this fork does and does not do. The licence is unchanged: PolyForm Noncommercial, see [LICENSE](LICENSE)
+> and [NOTICE](NOTICE). Noncommercial use only.
+
 <p align="center">
   <img src="assets/banner.svg" alt="Tinydroid: an entire Android emulator in 50 MB of RAM" width="100%">
 </p>
