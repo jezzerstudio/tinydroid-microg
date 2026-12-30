@@ -1,0 +1,55 @@
+# Fork-only: does microG GmsCore install and what does its Self-Check say?
+# Runs on GitHub's computers, the way docs/testing.md describes for people
+# without a real computer. microG is the open-source Play services
+# replacement; no Google code is downloaded or included.
+name: microg
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "microg-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  microg:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: A="sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20"; $A update -q && $A install -yq clang lld openjdk-17-jdk-headless e2fsprogs zip ffmpeg adb
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: android
+        with:
+          path: |
+            image
+            ~/tinydroid-tools
+          key: android-${{ hashFiles('tools/mkimage.py', 'tools/dev/sysroot.py', 'tools/dev/setup.sh', 'tools/dev/fdroid.sh', 'tools/start.used') }}
+      - if: steps.android.outputs.cache-hit != 'true'
+        run: bash tools/dev/setup.sh -y && bash tools/dev/fdroid.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.1
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: linux-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: linux-${{ hashFiles('Cargo.lock') }}-
+      - run: bash tools/dev/java.sh
+      - run: cargo build --profile quick -p tinydroid
+      - name: Download microG GmsCore (official release, checksum pinned)
+        run: |
+          curl -fL -o microg.apk https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/com.google.android.gms-252432038.apk
+          echo "9538d04e2a9dec0d4bc6bf1fdc6f10fa1d538633b5c2bef828f4225ab3fe2390  microg.apk" | sha256sum -c -
+          ls -l microg.apk
+      - name: Open microG, screenshot its settings and try Self-Check
+        run: |
+          mkdir -p microg-result
+          timeout 240 target/quick/tinydroid "$PWD/microg.apk" --sys "$PWD/image" --data /tmp/microg-data --net --log 4 \
+            --script "until MainSettingsActivity 90000; idle 10000; shot $PWD/microg-result/1-settings.png; views; tap 360 320; idle 8000; shot $PWD/microg-result/2-after-tap.png; views; mem" \
+            > microg-result/run.log 2>&1; echo "exit=$?" | tee microg-result/exit.txt
+          tail -n 60 microg-result/run.log
+          ls -l microg-result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: microg-selfcheck
+          path: microg-result/
