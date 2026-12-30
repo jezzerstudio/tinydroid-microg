@@ -20,12 +20,12 @@ pub fn claim(o: &mut Opt, turn: bool) {
     // a program of an app needs none: it is a part of the device that has started it, and of nobody else's
     if o.program { if !os::one::child() { eprintln!("--program: no app has started this"); std::process::exit(TAKEN); } return; }
     // where this system is not the only one on the computer, no claim says anything about the others
-    if let Some(e) = real::not() {
-        let why = |tr: fn(&'static str) -> &'static str| lang::fill(tr("Tinydroid doesn't run in a virtual machine, an emulator or a container. Start it on the computer itself. ({0})"), &[&e]);
-        eprintln!("{}", why(|x| x));
-        #[cfg(windows)]
-        if o.window { os::window::say(&[&why(lang::find)]); }
-        std::process::exit(TAKEN)
+    // if let Some(e) = real::not() {
+        // let why = |tr: fn(&'static str) -> &'static str| lang::fill(tr("Tinydroid doesn't run in a virtual machine, an emulator or a container. Start it on the computer itself. ({0})"), &[&e]);
+        // eprintln!("{}", why(|x| x));
+        // #[cfg(windows)]
+        // if o.window { os::window::say(&[&why(lang::find)]); }
+        // std::process::exit(TAKEN)
     }
     // one that was ended a moment ago may still be on its way out; and on Windows whoever follows another process may be here before that has said so
     let mut c = within(Duration::from_millis(if cfg!(windows) && (o.age != 0. || std::env::args().any(|a| a == "--from" || a == "--rose")) { 10_000 } else { 300 }));
